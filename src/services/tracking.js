@@ -61,4 +61,26 @@ export async function trackEvent(eventName, metadata = {}) {
   } catch (err) {
     console.error('Failed to log analytics event:', err)
   }
+
+  // Trigger Meta Pixel tracking if initialized on the client window
+  if (typeof window.fbq === 'function') {
+    try {
+      if (eventName === TRACKING_EVENTS.WAITLIST_FORM_SUBMITTED) {
+        window.fbq('track', 'Lead', {
+          content_name: metadata.packageInterest || 'Vigil Plan',
+          content_category: 'Waitlist Registration',
+          value: metadata.packageInterest?.includes('Guardian') ? 70000 : 30000,
+          currency: 'NGN',
+          predicted_willingness: metadata.willingToPay,
+          traffic_channel: metadata.source
+        })
+      } else if (eventName === TRACKING_EVENTS.PAGE_VIEW) {
+        window.fbq('track', 'PageView')
+      } else {
+        window.fbq('trackCustom', eventName, metadata)
+      }
+    } catch (fbqErr) {
+      console.warn('Meta Pixel tracking call failed:', fbqErr)
+    }
+  }
 }
