@@ -2,8 +2,9 @@ import { ref } from 'vue'
 import { supabase } from '../services/supabase'
 import { trackEvent, TRACKING_EVENTS } from '../services/tracking'
 
-// Extract referral source from URL query parameter
+// Extract referral source securely
 const getReferralSource = () => {
+  if (typeof window === 'undefined') return 'referral'
   const urlParams = new URLSearchParams(window.location.search)
   return urlParams.get('source') || urlParams.get('utm_source') || 'referral'
 }
@@ -27,19 +28,25 @@ export function useWaitlist() {
   const loading = ref(false)
   const success = ref(false)
   const error = ref(null)
+  
+  // Guard flag to prevent input switching from spamming the "form_started" analytics
+  const formStartedLogged = ref(false)
 
-  // Start tracking form engagement
+  // Start tracking form engagement exactly once per mount context
   const handleFormFocus = () => {
-    trackEvent(TRACKING_EVENTS.WAITLIST_FORM_STARTED)
+    if (!formStartedLogged.value) {
+      trackEvent(TRACKING_EVENTS.WAITLIST_FORM_STARTED)
+      formStartedLogged.value = true
+    }
   }
 
-  // Handle option selection tracking
+  // Handle option selection tracking and reactive state updates
   const handlePackageSelection = (packageName) => {
     form.value.packageInterest = packageName
     trackEvent(TRACKING_EVENTS.PACKAGE_SELECTED, { package: packageName })
   }
 
-  // Field validation
+  // Field validation gateway
   const validateForm = () => {
     error.value = null
 
@@ -48,7 +55,7 @@ export function useWaitlist() {
       return false
     }
 
-    // Phone validation (length >= 10)
+    // Phone validation (length >= 10 digits)
     if (form.value.phone.replace(/\D/g, '').length < 10) {
       error.value = 'Please enter a valid phone number (at least 10 digits).'
       return false
@@ -92,12 +99,12 @@ export function useWaitlist() {
           wants_demo: form.value.wantsDemo,
           willing_to_pay: form.value.willingToPay,
           source: form.value.source,
-          prospect_status: 'new', // default value
+          prospect_status: 'new'
         })
 
       if (dbError) throw dbError
 
-      // Successful registration tracking
+      // Record successful registrations cleanly
       await trackEvent(TRACKING_EVENTS.WAITLIST_FORM_SUBMITTED, {
         packageInterest: form.value.packageInterest,
         city: form.value.city,
